@@ -1,0 +1,28 @@
+version: '3.8'
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      - print-server
+    networks:
+      - app-network
+
+  print-server:
+    build:
+      context: ./print-server
+      dockerfile: Dockerfile
+    ports:
+      - "5001:5001"
+    volumes:
+      - ./output:/app/output_labels
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
