@@ -164,19 +164,11 @@ build-frontend:
 	@echo "✅ Frontend built: frontend/dist/"
 	@echo "   Upload this folder to Vercel, Netlify, or any static host"
 
-# Build Electron desktop app
-electron-app:
-	@echo "Building Electron desktop app..."
-	cd frontend && npm install && npm run electron:build
-	@echo "✅ Desktop app created in: frontend/dist-electron/"
+# Run React dev server
+dev-frontend:
+	cd frontend && npm install && npm run dev
 
-# Build desktop app for Mac
-electron-mac:
-	cd frontend && npm install && npm run dist:mac
-	@echo "✅ Mac app created in: frontend/dist-electron/"
-
-# Build desktop app for Windows (run on Windows)
-electron-win:
-	cd frontend && npm install && npm run dist:win
-	@echo "✅ Windows installer created in: frontend/dist-electron/"
+# Run Python dev server
+dev-server:
+	cd print-server && python print_server.py
 

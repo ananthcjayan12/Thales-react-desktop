@@ -7,7 +7,8 @@ function BarcodeInput({
     onSerialChange,
     onLookup,
     onCsvLoad,
-    onClear
+    onClear,
+    compact = false
 }) {
     const fileInputRef = useRef(null);
 
@@ -38,14 +39,20 @@ function BarcodeInput({
     };
 
     return (
-        <>
+        <div className={compact ? "barcode-input-compact" : ""}>
             {/* CSV File Selection */}
             <div className="form-group">
-                <label>CSV File</label>
+                {!compact && <label>CSV File</label>}
                 <div className="file-input-wrapper">
-                    <span className="file-name">
-                        {csvFileName || 'No file selected'}
-                    </span>
+                    {compact ? (
+                        <div className="compact-file-info" title={csvFileName || 'No file selected'}>
+                            {csvFileName || 'Select CSV'}
+                        </div>
+                    ) : (
+                        <span className="file-name">
+                            {csvFileName || 'No file selected'}
+                        </span>
+                    )}
                     <input
                         type="file"
                         accept=".csv"
@@ -53,7 +60,7 @@ function BarcodeInput({
                         onChange={handleFileChange}
                     />
                     <button
-                        className="btn btn-secondary"
+                        className="btn btn-secondary btn-sm"
                         onClick={() => fileInputRef.current?.click()}
                     >
                         Browse
@@ -63,28 +70,42 @@ function BarcodeInput({
 
             {/* Serial Number Input */}
             <div className="form-group">
-                <label>Scan or type serial number</label>
-                <input
-                    type="text"
-                    className="form-input"
-                    value={serialNumber}
-                    onChange={(e) => onSerialChange(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder="Enter serial number..."
-                    autoFocus
-                />
+                {!compact && <label>Scan or type serial number</label>}
+                <div style={{ display: 'flex', gap: '8px' }}>
+                    <input
+                        type="text"
+                        className="form-input"
+                        value={serialNumber}
+                        onChange={(e) => onSerialChange(e.target.value)}
+                        onKeyDown={handleKeyDown}
+                        placeholder={compact ? "Enter serial..." : "Enter serial number..."}
+                        autoFocus
+                    />
+                    {compact && (
+                        <>
+                            <button className="btn btn-primary btn-sm" onClick={onLookup}>
+                                Go
+                            </button>
+                            <button className="btn btn-secondary btn-sm" onClick={onClear}>
+                                ✕
+                            </button>
+                        </>
+                    )}
+                </div>
             </div>
 
-            {/* Action Buttons */}
-            <div className="btn-group">
-                <button className="btn btn-primary" onClick={onLookup}>
-                    Lookup
-                </button>
-                <button className="btn btn-secondary" onClick={onClear}>
-                    Clear
-                </button>
-            </div>
-        </>
+            {/* Action Buttons (Non-compact only) */}
+            {!compact && (
+                <div className="btn-group">
+                    <button className="btn btn-primary" onClick={onLookup}>
+                        Lookup
+                    </button>
+                    <button className="btn btn-secondary" onClick={onClear}>
+                        Clear
+                    </button>
+                </div>
+            )}
+        </div>
     );
 }
 

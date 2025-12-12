@@ -34,33 +34,55 @@ const DEFAULT_SETTINGS = {
 };
 
 function App() {
-    const [activeTab, setActiveTab] = useState('main');
-    const [csvData, setCsvData] = useState(null);
-    const [csvFileName, setCsvFileName] = useState('');
+    const [activeTab, setActiveTab] = useState('home');
+    const [csvData, setCsvData] = useState(() => {
+        try {
+            const saved = localStorage.getItem('csvData');
+            return saved ? JSON.parse(saved) : null;
+        } catch (e) {
+            console.error("Failed to load CSV data:", e);
+            return null;
+        }
+    });
+    const [csvFileName, setCsvFileName] = useState(() => {
+        return localStorage.getItem('csvFileName') || '';
+    });
     const [serialNumber, setSerialNumber] = useState('');
     const [currentData, setCurrentData] = useState(null);
     const [settings, setSettings] = useState(() => {
         const saved = localStorage.getItem('labelSettings');
         return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
     });
-    const [status, setStatus] = useState({ type: 'info', message: 'Ready - Load CSV file and enter serial number' });
+    const [status, setStatus] = useState({ type: 'ready', message: 'Ready' });
     const [logoUrl, setLogoUrl] = useState('/logo.png');
     const [isPrinting, setIsPrinting] = useState(false);
-    const [autoPrint, setAutoPrint] = useState(true); // Auto-print on Enter
-    const pendingPrintRef = useRef(false); // Flag for pending print after lookup
+    const [autoPrint, setAutoPrint] = useState(true);
+    const pendingPrintRef = useRef(false);
 
     const canvasRef = useRef(null);
 
-    // Save settings to localStorage when they change
+    // Persist Settings
     useEffect(() => {
         localStorage.setItem('labelSettings', JSON.stringify(settings));
     }, [settings]);
 
-    // Auto-print when data is loaded and pending print flag is set
+    // Persist CSV Data
+    useEffect(() => {
+        if (csvData) {
+            try {
+                localStorage.setItem('csvData', JSON.stringify(csvData));
+                localStorage.setItem('csvFileName', csvFileName);
+            } catch (e) {
+                console.error("Storage quota exceeded", e);
+                setStatus({ type: 'warning', message: 'CSV too large to save for next session' });
+            }
+        }
+    }, [csvData, csvFileName]);
+
+    // Auto-print logic
     useEffect(() => {
         if (pendingPrintRef.current && currentData && canvasRef.current) {
             pendingPrintRef.current = false;
-            // Small delay to ensure canvas is rendered
             const timer = setTimeout(() => {
                 handlePrintInternal();
             }, 300);
@@ -68,22 +90,25 @@ function App() {
         }
     }, [currentData]);
 
-    // Extract numeric part from serial number
+    // Initial Status Check
+    useEffect(() => {
+        if (csvData) {
+            setStatus({ type: 'info', message: `Loaded "${csvFileName}" - Ready to scan` });
+        }
+    }, []);
+
     const extractSerialNumber = (serialStr) => {
         if (!serialStr) return null;
         const str = String(serialStr).trim();
-
-        // Try different patterns
         const patterns = [
-            /(\d+)$/,           // Numbers at the end
-            /(\d+)-(\d+)/,      // Pattern like CDL2349-1195
-            /(\d+)/             // Any numbers
+            /(\d+)$/,
+            /(\d+)-(\d+)/,
+            /(\d+)/
         ];
 
         for (const pattern of patterns) {
             const matches = str.match(pattern);
             if (matches) {
-                // For patterns with multiple groups, take the last number
                 const num = matches[matches.length - 1] || matches[1];
                 return parseInt(num, 10);
             }
@@ -91,7 +116,6 @@ function App() {
         return null;
     };
 
-    // Lookup data in CSV
     const handleLookup = useCallback(() => {
         if (!csvData || csvData.length === 0) {
             setStatus({ type: 'error', message: 'No CSV file loaded!' });
@@ -99,30 +123,24 @@ function App() {
         }
 
         if (!serialNumber.trim()) {
-            setStatus({ type: 'error', message: 'Please enter a serial number!' });
+            setStatus({ type: 'error', message: 'Enter a serial number' });
             return;
         }
 
         const inputSerial = extractSerialNumber(serialNumber);
         if (inputSerial === null) {
-            setStatus({ type: 'error', message: `Could not extract numeric part from: ${serialNumber}` });
+            setStatus({ type: 'error', message: 'Invalid serial format' });
             return;
         }
 
-        // Find matching range
         let foundRow = null;
         const columns = Object.keys(csvData[0]);
 
-        // Find SL.From and SL.End columns
-        const slFromCol = columns.find(col =>
-            /sl\.?from|serial\s*from|from/i.test(col)
-        );
-        const slEndCol = columns.find(col =>
-            /sl\.?end|serial\s*end|end|to/i.test(col)
-        );
+        const slFromCol = columns.find(col => /sl\.?from|serial\s*from|from/i.test(col));
+        const slEndCol = columns.find(col => /sl\.?end|serial\s*end|end|to/i.test(col));
 
         if (!slFromCol || !slEndCol) {
-            setStatus({ type: 'error', message: `Could not find serial range columns. Available: ${columns.join(', ')}` });
+            setStatus({ type: 'error', message: 'Invalid CSV format: Missing SL.From/SL.End' });
             return;
         }
 
@@ -139,7 +157,6 @@ function App() {
         }
 
         if (foundRow) {
-            // Check for template in CSV FIRST before setting data
             const templateCol = columns.find(col => /template/i.test(col));
             let foundTemplate = null;
 
@@ -154,102 +171,71 @@ function App() {
             setCurrentData({
                 ...foundRow,
                 serialNumber: serialNumber.trim(),
-                _template: foundTemplate  // Store template info
+                _template: foundTemplate
             });
 
-            const templateMsg = foundTemplate ? ` (Template ${foundTemplate})` : '';
-            setStatus({ type: 'success', message: `Found: ${serialNumber}${templateMsg} - Printing...` });
+            setStatus({ type: 'success', message: `Found: ${serialNumber}` });
 
-            // Trigger auto-print after a short delay for canvas to render
             if (autoPrint) {
                 pendingPrintRef.current = true;
             }
         } else {
             setCurrentData(null);
-            setStatus({ type: 'error', message: `No range found for serial: ${serialNumber}` });
+            setStatus({ type: 'error', message: 'Serial not found in any range' });
         }
-    }, [csvData, serialNumber]);
+    }, [csvData, serialNumber, autoPrint]);
 
-    // Handle CSV file load
     const handleCsvLoad = useCallback((data, fileName) => {
         setCsvData(data);
         setCsvFileName(fileName);
-        setStatus({ type: 'success', message: `Loaded CSV: ${fileName} (${data.length} rows)` });
+        setStatus({ type: 'success', message: `Loaded ${fileName} (${data.length} records)` });
     }, []);
 
-    // Internal print function (used by auto-print and manual print)
     const handlePrintInternal = async () => {
-        if (!canvasRef.current) {
-            setStatus({ type: 'error', message: 'No label to print!' });
-            return;
-        }
+        if (!canvasRef.current) return;
 
         setIsPrinting(true);
-        setStatus({ type: 'info', message: 'Sending to printer...' });
+        setStatus({ type: 'busy', message: 'Printing...' });
 
         try {
             const imageData = canvasRef.current.toDataURL('image/png');
-
             const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001';
+
             const response = await fetch(`${apiUrl}/print`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    image: imageData,
-                    copies: 1
-                })
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: imageData, copies: 1 })
             });
 
             const result = await response.json();
 
             if (result.success) {
-                setStatus({ type: 'success', message: `✅ Printed! (${result.printer || 'default'})` });
-                // Clear serial number and data for next scan
+                setStatus({ type: 'success', message: `Printed successfully` });
                 setSerialNumber('');
                 setCurrentData(null);
             } else {
                 setStatus({ type: 'error', message: result.error || 'Print failed' });
             }
         } catch (err) {
-            setStatus({ type: 'error', message: `Print error: ${err.message}` });
+            setStatus({ type: 'error', message: 'Printer connection failed' });
         } finally {
             setIsPrinting(false);
         }
     };
 
-    // Handle manual print button click
-    const handlePrint = () => {
-        handlePrintInternal();
-    };
-
-    // Handle save
     const handleSave = () => {
-        if (!canvasRef.current) {
-            setStatus({ type: 'error', message: 'No label to save!' });
-            return;
-        }
-
+        if (!canvasRef.current) return;
         const link = document.createElement('a');
         link.download = `label_${Date.now()}.png`;
         link.href = canvasRef.current.toDataURL('image/png');
         link.click();
-        setStatus({ type: 'success', message: 'Label saved as PNG!' });
+        setStatus({ type: 'success', message: 'Label saved to disk' });
     };
 
-    // Update setting
     const updateSetting = (key, value) => {
         setSettings(prev => ({ ...prev, [key]: value }));
     };
 
-    // Reset settings
-    const resetSettings = () => {
-        setSettings(DEFAULT_SETTINGS);
-        setStatus({ type: 'info', message: 'Settings reset to defaults' });
-    };
-
-    // Get field data helper
     const getFieldData = (keys) => {
         if (!currentData) return null;
         for (const key of keys) {
@@ -262,7 +248,6 @@ function App() {
         return null;
     };
 
-    // Prepare label data
     const labelData = currentData ? {
         pn: getFieldData(['P/N', 'PN', 'PART', 'CPN']) || 'CZ5S1000B',
         pd: getFieldData(['P/D', 'PD', 'DESCRIPTION', 'DESC']) || 'SCB CCA',
@@ -280,33 +265,50 @@ function App() {
     };
 
     return (
-        <div className="app">
-            <header className="app-header">
-                <h1>Barcode Label Generator</h1>
-                <p>Scan serial numbers and print labels</p>
-            </header>
+        <div className="saas-app">
+            {/* Sidebar Navigation */}
+            <aside className="saas-sidebar">
+                <div className="brand">
+                    <div className="brand-icon">⌘</div>
+                    <span>LabelPro</span>
+                </div>
 
-            <div className="main-layout">
-                {/* Left Panel - Controls */}
-                <div className="card">
-                    <div className="tabs">
-                        <button
-                            className={`tab ${activeTab === 'main' ? 'active' : ''}`}
-                            onClick={() => setActiveTab('main')}
-                        >
-                            Main
-                        </button>
-                        <button
-                            className={`tab ${activeTab === 'settings' ? 'active' : ''}`}
-                            onClick={() => setActiveTab('settings')}
-                        >
-                            Settings
-                        </button>
+                <nav className="nav-links">
+                    <button
+                        className={`nav-item ${activeTab === 'home' ? 'active' : ''}`}
+                        onClick={() => setActiveTab('home')}
+                    >
+                        <span>🏠</span> Dashboard
+                    </button>
+                    <button
+                        className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
+                        onClick={() => setActiveTab('settings')}
+                    >
+                        <span>⚙️</span> Settings
+                    </button>
+                </nav>
+
+                <div className="sidebar-footer">
+                    <div className="printer-status-mini">
+                        <div className={`status-dot ${isPrinting ? 'busy' : 'connected'}`}></div>
+                        <span>{isPrinting ? 'Printing...' : 'Printer Ready'}</span>
                     </div>
+                </div>
+            </aside>
 
-                    <div className="card-body">
-                        {activeTab === 'main' ? (
-                            <>
+            {/* Main Content Area */}
+            <main className="saas-main">
+                {activeTab === 'home' && (
+                    <>
+                        <header className="page-header">
+                            <h1 className="page-title">Dashboard</h1>
+                            <p className="page-subtitle">Scan products and manage label printing</p>
+                        </header>
+
+                        <div className="dashboard-grid">
+                            {/* Left Column: Input */}
+                            <div className="saas-card input-card">
+                                <h3>Data Source</h3>
                                 <BarcodeInput
                                     csvFileName={csvFileName}
                                     serialNumber={serialNumber}
@@ -320,41 +322,88 @@ function App() {
                                     }}
                                 />
 
-                                <ActionButtons
-                                    onPrint={handlePrint}
-                                    onSave={handleSave}
-                                    isPrinting={isPrinting}
-                                    hasData={!!currentData}
-                                />
-
-                                <div className={`status-bar ${status.type}`}>
-                                    {status.message}
+                                <div style={{ marginTop: '24px' }}>
+                                    <h3>Actions</h3>
+                                    <ActionButtons
+                                        onPrint={handlePrintInternal}
+                                        onSave={handleSave}
+                                        isPrinting={isPrinting}
+                                        hasData={!!currentData}
+                                    />
                                 </div>
-                            </>
-                        ) : (
+                            </div>
+
+                            {/* Right Column: Preview & Data */}
+                            <div className="saas-card preview-card">
+                                <h3>Label Preview</h3>
+                                <div className="preview-canvas-wrapper">
+                                    <LabelPreview
+                                        ref={canvasRef}
+                                        settings={settings}
+                                        data={labelData}
+                                        logoUrl={logoUrl}
+                                    />
+                                </div>
+
+                                <div style={{ marginTop: '32px' }}>
+                                    <h3>Label Metadata</h3>
+                                    <table className="data-table">
+                                        <tbody>
+                                            <tr><td className="label-cell">Part Number</td><td>{labelData.pn}</td></tr>
+                                            <tr><td className="label-cell">Description</td><td>{labelData.pd}</td></tr>
+                                            <tr><td className="label-cell">Serial Number</td><td>{labelData.sn}</td></tr>
+                                            <tr><td className="label-cell">Revision</td><td>{labelData.pr}</td></tr>
+                                            <tr><td className="label-cell">PO Number</td><td>{labelData.po}</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </>
+                )}
+
+                {activeTab === 'settings' && (
+                    <>
+                        <header className="page-header">
+                            <h1 className="page-title">Settings</h1>
+                            <p className="page-subtitle">Configure print defaults and layouts</p>
+                        </header>
+                        <div className="saas-card" style={{ maxWidth: '800px' }}>
                             <LabelSettings
                                 settings={settings}
                                 onSettingChange={updateSetting}
-                                onReset={resetSettings}
+                                onReset={() => setSettings(DEFAULT_SETTINGS)}
                                 onLogoChange={setLogoUrl}
                             />
-                        )}
-                    </div>
-                </div>
+                            <div style={{ marginTop: '24px', paddingTop: '24px', borderTop: '1px solid var(--border)' }}>
+                                <label className="form-group">
+                                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={autoPrint}
+                                            onChange={(e) => setAutoPrint(e.target.checked)}
+                                            style={{ width: 'auto' }}
+                                        />
+                                        <span>Enable Auto-Print on Scan</span>
+                                    </div>
+                                    <p style={{ marginTop: '4px', color: 'var(--text-grey)', fontSize: '13px' }}>
+                                        Automatically send to printer when a valid serial number is identified.
+                                    </p>
+                                </label>
+                            </div>
+                        </div>
+                    </>
+                )}
+            </main>
 
-                {/* Right Panel - Preview */}
-                <div className="card">
-                    <div className="card-header">Label Preview</div>
-                    <div className="card-body">
-                        <LabelPreview
-                            ref={canvasRef}
-                            settings={settings}
-                            data={labelData}
-                            logoUrl={logoUrl}
-                        />
+            {/* Status Toast */}
+            {status.message && (
+                <div className="toast-container">
+                    <div className={`toast ${status.type}`}>
+                        <span>{status.message}</span>
                     </div>
                 </div>
-            </div>
+            )}
         </div>
     );
 }

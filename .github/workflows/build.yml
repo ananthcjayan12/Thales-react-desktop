@@ -5,6 +5,10 @@ on:
     branches: [master, main]
   workflow_dispatch:
 
+# Required for creating releases
+permissions:
+  contents: write
+
 jobs:
   build-mac:
     runs-on: macos-latest
@@ -122,8 +126,75 @@ jobs:
           path: print-server/dist/BarcodeLabelApp-Windows.exe
           retention-days: 30
 
+  # Script-based bundle (no .exe, no Defender warnings)
+  build-scripts-bundle:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build React Frontend
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+      - name: Create distribution bundle
+        run: |
+          mkdir -p dist-bundle/BarcodeLabelApp
+          
+          # Copy print server files
+          cp print-server/print_server.py dist-bundle/BarcodeLabelApp/
+          cp print-server/requirements.txt dist-bundle/BarcodeLabelApp/
+          cp print-server/START.bat dist-bundle/BarcodeLabelApp/
+          cp print-server/start.sh dist-bundle/BarcodeLabelApp/
+          cp print-server/logo.png dist-bundle/BarcodeLabelApp/ || true
+          
+          # Copy React build
+          cp -r frontend/dist dist-bundle/BarcodeLabelApp/static
+          
+          # Create output folder
+          mkdir -p dist-bundle/BarcodeLabelApp/output_labels
+          
+          # Create README
+          cat > dist-bundle/BarcodeLabelApp/README.txt << 'EOF'
+          ========================================
+          Barcode Label App - Quick Start
+          ========================================
+          
+          REQUIREMENTS:
+          - Python 3.8 or higher (https://python.org)
+          - Make sure to check "Add Python to PATH" during install
+          
+          TO RUN:
+          - Windows: Double-click START.bat
+          - Mac/Linux: Open terminal, run: ./start.sh
+          
+          The app will open in your browser at:
+          http://localhost:5001
+          
+          ========================================
+          EOF
+          
+          # Create zip
+          cd dist-bundle
+          zip -r BarcodeLabelApp-Scripts.zip BarcodeLabelApp
+
+      - name: Upload Scripts Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: BarcodeLabelApp-Scripts
+          path: dist-bundle/BarcodeLabelApp-Scripts.zip
+          retention-days: 30
+
   create-release:
-    needs: [build-mac, build-windows]
+    needs: [build-mac, build-windows, build-scripts-bundle]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
     
@@ -140,6 +211,12 @@ jobs:
           name: BarcodeLabelApp-Windows
           path: ./artifacts/
 
+      - name: Download Scripts Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: BarcodeLabelApp-Scripts
+          path: ./artifacts/
+
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
@@ -149,17 +226,22 @@ jobs:
             Automated build from commit ${{ github.sha }}
             
             ## Downloads
-            - **Mac**: BarcodeLabelApp-Mac (Intel & Apple Silicon)
-            - **Windows**: BarcodeLabelApp-Windows.exe
             
-            ## Usage
-            1. Download the file for your OS
-            2. Double-click to run
-            3. Browser opens automatically
-            4. Start printing labels!
+            | File | Description |
+            |------|-------------|
+            | **BarcodeLabelApp-Scripts.zip** | 🔒 Recommended - No Defender warnings (requires Python) |
+            | BarcodeLabelApp-Mac | Mac executable |
+            | BarcodeLabelApp-Windows.exe | Windows executable (may trigger Defender) |
+            
+            ## Quick Start (Scripts Bundle)
+            1. Install Python from https://python.org
+            2. Extract the ZIP
+            3. Double-click `START.bat` (Windows) or run `./start.sh` (Mac/Linux)
+            4. Browser opens automatically!
           files: |
             ./artifacts/*
           draft: false
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
