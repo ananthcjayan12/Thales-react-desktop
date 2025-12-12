@@ -46,6 +46,8 @@ function App() {
     const [status, setStatus] = useState({ type: 'info', message: 'Ready - Load CSV file and enter serial number' });
     const [logoUrl, setLogoUrl] = useState('/logo.png');
     const [isPrinting, setIsPrinting] = useState(false);
+    const [autoPrint, setAutoPrint] = useState(true); // Auto-print on Enter
+    const pendingPrintRef = useRef(false); // Flag for pending print after lookup
 
     const canvasRef = useRef(null);
 
@@ -53,6 +55,18 @@ function App() {
     useEffect(() => {
         localStorage.setItem('labelSettings', JSON.stringify(settings));
     }, [settings]);
+
+    // Auto-print when data is loaded and pending print flag is set
+    useEffect(() => {
+        if (pendingPrintRef.current && currentData && canvasRef.current) {
+            pendingPrintRef.current = false;
+            // Small delay to ensure canvas is rendered
+            const timer = setTimeout(() => {
+                handlePrintInternal();
+            }, 300);
+            return () => clearTimeout(timer);
+        }
+    }, [currentData]);
 
     // Extract numeric part from serial number
     const extractSerialNumber = (serialStr) => {
@@ -125,21 +139,31 @@ function App() {
         }
 
         if (foundRow) {
-            setCurrentData({
-                ...foundRow,
-                serialNumber: serialNumber.trim()
-            });
-
-            // Check for template in CSV
+            // Check for template in CSV FIRST before setting data
             const templateCol = columns.find(col => /template/i.test(col));
+            let foundTemplate = null;
+
             if (templateCol && foundRow[templateCol]) {
                 const templateNum = parseInt(foundRow[templateCol], 10);
                 if ([1, 2, 3, 4].includes(templateNum)) {
+                    foundTemplate = templateNum;
                     setSettings(prev => ({ ...prev, template: templateNum }));
                 }
             }
 
-            setStatus({ type: 'success', message: `Found match for ${serialNumber}` });
+            setCurrentData({
+                ...foundRow,
+                serialNumber: serialNumber.trim(),
+                _template: foundTemplate  // Store template info
+            });
+
+            const templateMsg = foundTemplate ? ` (Template ${foundTemplate})` : '';
+            setStatus({ type: 'success', message: `Found: ${serialNumber}${templateMsg} - Printing...` });
+
+            // Trigger auto-print after a short delay for canvas to render
+            if (autoPrint) {
+                pendingPrintRef.current = true;
+            }
         } else {
             setCurrentData(null);
             setStatus({ type: 'error', message: `No range found for serial: ${serialNumber}` });
@@ -153,8 +177,8 @@ function App() {
         setStatus({ type: 'success', message: `Loaded CSV: ${fileName} (${data.length} rows)` });
     }, []);
 
-    // Handle print
-    const handlePrint = async () => {
+    // Internal print function (used by auto-print and manual print)
+    const handlePrintInternal = async () => {
         if (!canvasRef.current) {
             setStatus({ type: 'error', message: 'No label to print!' });
             return;
@@ -166,8 +190,8 @@ function App() {
         try {
             const imageData = canvasRef.current.toDataURL('image/png');
 
-            const apiUrl = import.meta.env.VITE_API_URL || '';
-            const response = await fetch(`${apiUrl}/api/print`, {
+            const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5001';
+            const response = await fetch(`${apiUrl}/print`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -181,9 +205,10 @@ function App() {
             const result = await response.json();
 
             if (result.success) {
-                setStatus({ type: 'success', message: 'Label sent to printer!' });
-                // Clear serial number for next scan
+                setStatus({ type: 'success', message: `✅ Printed! (${result.printer || 'default'})` });
+                // Clear serial number and data for next scan
                 setSerialNumber('');
+                setCurrentData(null);
             } else {
                 setStatus({ type: 'error', message: result.error || 'Print failed' });
             }
@@ -192,6 +217,11 @@ function App() {
         } finally {
             setIsPrinting(false);
         }
+    };
+
+    // Handle manual print button click
+    const handlePrint = () => {
+        handlePrintInternal();
     };
 
     // Handle save

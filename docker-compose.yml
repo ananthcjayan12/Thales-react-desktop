@@ -1,17 +1,26 @@
 version: '3.8'
 
 services:
+  # Frontend with hot-reload for development
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.dev
     ports:
-      - "5173:80"
+      - "5173:5173"
+    volumes:
+      # Mount source code for hot-reload
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - ./frontend/index.html:/app/index.html
+    environment:
+      - VITE_API_URL=http://localhost:5001
     depends_on:
       - print-server
     networks:
       - app-network
 
+  # Print server with hot-reload
   print-server:
     build:
       context: ./print-server
@@ -19,7 +28,14 @@ services:
     ports:
       - "5001:5001"
     volumes:
+      # Mount source code for live editing
+      - ./print-server:/app
       - ./output:/app/output_labels
+      # Mount host CUPS socket for printing (Linux/Mac)
+      - /var/run/cups:/var/run/cups
+    environment:
+      - FLASK_ENV=development
+      - FLASK_DEBUG=1
     networks:
       - app-network
 

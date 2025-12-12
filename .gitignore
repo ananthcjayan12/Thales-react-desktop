@@ -4,10 +4,13 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+env/
 
 # Build
 dist/
 build/
+dist-electron/
+*.spec
 
 # IDE
 .idea/
@@ -21,6 +24,18 @@ Thumbs.db
 .env
 .env.local
 
-# Output
-output/
+# Output labels (keep folder, ignore contents)
+print-server/output_labels/*
+!print-server/output_labels/.gitkeep
+
+# Print server build artifacts
+print-server/static/
+print-server/dist/
+print-server/build/
+
+# Frontend build
+frontend/dist/
+frontend/dist-electron/
+
+# Logs
 *.log

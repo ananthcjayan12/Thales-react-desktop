@@ -1,0 +1,165 @@
+name: Build All-in-One App
+
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build React Frontend
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+      - name: Copy frontend to print-server
+        run: |
+          rm -rf print-server/static
+          cp -r frontend/dist print-server/static
+          cp frontend/public/logo.png print-server/static/ || true
+
+      - name: Install Python dependencies
+        run: |
+          cd print-server
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build macOS executable
+        run: |
+          cd print-server
+          pyinstaller --onefile --name BarcodeLabelApp-Mac \
+            --add-data "static:static" \
+            --add-data "logo.png:." \
+            --exclude-module numpy \
+            --exclude-module scipy \
+            --exclude-module pandas \
+            --exclude-module matplotlib \
+            --hidden-import PIL._tkinter_finder \
+            print_server.py
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BarcodeLabelApp-Mac
+          path: print-server/dist/BarcodeLabelApp-Mac
+          retention-days: 30
+
+  build-windows:
+    runs-on: windows-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build React Frontend
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+      - name: Copy frontend to print-server
+        run: |
+          Remove-Item -Recurse -Force print-server/static -ErrorAction SilentlyContinue
+          Copy-Item -Recurse frontend/dist print-server/static
+          Copy-Item frontend/public/logo.png print-server/static/ -ErrorAction SilentlyContinue
+
+      - name: Install Python dependencies
+        run: |
+          cd print-server
+          pip install -r requirements.txt
+          pip install pyinstaller pywin32
+
+      - name: Build Windows executable
+        run: |
+          cd print-server
+          pyinstaller --onefile --name BarcodeLabelApp-Windows `
+            --add-data "static;static" `
+            --add-data "logo.png;." `
+            --exclude-module numpy `
+            --exclude-module scipy `
+            --exclude-module pandas `
+            --exclude-module matplotlib `
+            --hidden-import PIL._tkinter_finder `
+            --hidden-import win32print `
+            --hidden-import win32ui `
+            print_server.py
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BarcodeLabelApp-Windows
+          path: print-server/dist/BarcodeLabelApp-Windows.exe
+          retention-days: 30
+
+  create-release:
+    needs: [build-mac, build-windows]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+    
+    steps:
+      - name: Download Mac artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: BarcodeLabelApp-Mac
+          path: ./artifacts/
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: BarcodeLabelApp-Windows
+          path: ./artifacts/
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Release v${{ github.run_number }}
+          body: |
+            Automated build from commit ${{ github.sha }}
+            
+            ## Downloads
+            - **Mac**: BarcodeLabelApp-Mac (Intel & Apple Silicon)
+            - **Windows**: BarcodeLabelApp-Windows.exe
+            
+            ## Usage
+            1. Download the file for your OS
+            2. Double-click to run
+            3. Browser opens automatically
+            4. Start printing labels!
+          files: |
+            ./artifacts/*
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
