@@ -44,10 +44,10 @@ function LabelSettings({ settings, onSettingChange, onReset, onLogoChange }) {
                 <h3>Label Template</h3>
                 <div className="template-grid">
                     {[
-                        { id: 1, label: 'Standard Text', desc: 'P/N, Desc, S/N, PO, Qty', icon: '📄' },
-                        { id: 2, label: 'Minimal Text', desc: 'No PO Number', icon: '📝' },
-                        { id: 3, label: 'Barcode', desc: 'S/N as Code 128', icon: '║█║' },
-                        { id: 4, label: 'QR Code', desc: 'S/N as QR Code', icon: '🏁' }
+                        { id: 1, label: 'Template 1', desc: 'Text Only (Standard)', icon: '📄' },
+                        { id: 2, label: 'Template 2', desc: 'Text Only (Minimal)', icon: '📝' },
+                        { id: 3, label: 'Template 3', desc: 'Barcode Style', icon: '║█║' },
+                        { id: 4, label: 'Template 4', desc: 'QR Code Style', icon: '🏁' }
                     ].map(t => (
                         <div
                             key={t.id}

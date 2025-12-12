@@ -270,7 +270,7 @@ function App() {
             <aside className="saas-sidebar">
                 <div className="brand">
                     <div className="brand-icon">⌘</div>
-                    <span>LabelPro</span>
+                    <span>Brady Label App</span>
                 </div>
 
                 <nav className="nav-links">
@@ -368,28 +368,54 @@ function App() {
                             <h1 className="page-title">Settings</h1>
                             <p className="page-subtitle">Configure print defaults and layouts</p>
                         </header>
-                        <div className="saas-card" style={{ maxWidth: '800px' }}>
-                            <LabelSettings
-                                settings={settings}
-                                onSettingChange={updateSetting}
-                                onReset={() => setSettings(DEFAULT_SETTINGS)}
-                                onLogoChange={setLogoUrl}
-                            />
-                            <div style={{ marginTop: '24px', paddingTop: '24px', borderTop: '1px solid var(--border)' }}>
-                                <label className="form-group">
-                                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+
+                        <div className="dashboard-grid settings-layout">
+                            {/* Left: Settings Controls */}
+                            <div className="settings-panel">
+                                <LabelSettings
+                                    settings={settings}
+                                    onSettingChange={updateSetting}
+                                    onReset={() => setSettings(DEFAULT_SETTINGS)}
+                                    onLogoChange={setLogoUrl}
+                                />
+                                <div className="saas-card" style={{ marginTop: '24px' }}>
+                                    <h3>Preferences</h3>
+                                    <label className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
                                         <input
                                             type="checkbox"
                                             checked={autoPrint}
                                             onChange={(e) => setAutoPrint(e.target.checked)}
-                                            style={{ width: 'auto' }}
+                                            style={{ width: 'auto', margin: 0 }}
                                         />
-                                        <span>Enable Auto-Print on Scan</span>
+                                        <div>
+                                            <div style={{ fontWeight: 500 }}>Auto-Print on Scan</div>
+                                            <div style={{ fontSize: '12px', color: 'var(--text-grey)' }}>
+                                                Automatically send to printer when a valid serial number is identified.
+                                            </div>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+
+                            {/* Right: Live Preview */}
+                            <div className="preview-panel-sticky">
+                                <div className="saas-card">
+                                    <h3>Live Preview</h3>
+                                    <div className="preview-canvas-wrapper">
+                                        <LabelPreview
+                                            ref={canvasRef}
+                                            settings={settings}
+                                            data={labelData} // Use same sample data as dashboard for consistent preview
+                                            logoUrl={logoUrl}
+                                        />
                                     </div>
-                                    <p style={{ marginTop: '4px', color: 'var(--text-grey)', fontSize: '13px' }}>
-                                        Automatically send to printer when a valid serial number is identified.
-                                    </p>
-                                </label>
+                                    <div style={{ padding: '16px', background: '#f0f4f8', borderRadius: '8px', marginTop: '16px', fontSize: '13px', color: 'var(--text-grey)' }}>
+                                        <p style={{ margin: 0 }}>
+                                            <strong>💡 Tip:</strong> Adjust sliders to see real-time updates.
+                                            The preview uses sample data (PN: {labelData.pn}).
+                                        </p>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </>
