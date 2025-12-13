@@ -6,31 +6,40 @@ import ActionButtons from './components/ActionButtons';
 
 // Default label settings matching Python app
 const DEFAULT_SETTINGS = {
-    width: 490,
-    height: 170,
+    width: 501,
+    height: 198,
     logoX: 14,
     logoY: 6,
-    logoWidth: 99,
+    logoWidth: 79,
     logoHeight: 48,
-    pnX: 127,
-    pnY: 17,
-    pdX: 127,
-    pdY: 40,
-    snX: 127,
-    snY: 82,
-    poX: 127,
-    poY: 130,
-    qtyX: 127,
-    qtyY: 165,
-    prX: 127,
-    prY: 82,
+    pnX: 95,
+    pnY: 40,
+    pdX: 95,
+    pdY: 70,
+    snX: 95,
+    snY: 128,
+    poX: 95,
+    poY: 160,
+    qtyX: 95,
+    qtyY: 160,
+    prX: 95,
+    prY: 185,
     barcodeWidth: 255,
     barcodeHeight: 23,
-    fontCompanySize: 14,
-    fontLabelSize: 10,
-    fontDataSize: 9,
+    // QR Code settings (Template 4)
+    qrSize: 70,
+    qrX: 420,
+    qrY: 60,
+    // Word wrap settings
+    wrapWidth: 200,
+    // Display options
+    showBorder: false,
+    // Font sizes
+    fontCompanySize: 9,
+    fontLabelSize: 16,
+    fontDataSize: 16,
     fontDlmSize: 8,
-    template: 1
+    template: 4
 };
 
 function App() {
@@ -57,7 +66,13 @@ function App() {
     const [logoUrl, setLogoUrl] = useState('/logo.png');
     const [isPrinting, setIsPrinting] = useState(false);
     const [autoPrint, setAutoPrint] = useState(true);
+    const [settingsUnlocked, setSettingsUnlocked] = useState(false);
+    const [passwordInput, setPasswordInput] = useState('');
+    const [passwordError, setPasswordError] = useState('');
     const pendingPrintRef = useRef(false);
+
+    // Settings password (you can change this)
+    const SETTINGS_PASSWORD = 'admin2026';
 
     const canvasRef = useRef(null);
 
@@ -99,16 +114,26 @@ function App() {
 
     const extractSerialNumber = (serialStr) => {
         if (!serialStr) return null;
-        const str = String(serialStr).trim();
+        let str = String(serialStr).trim();
+
+        // Remove everything after ~ (e.g., "63215031.100351~F0057~0026" -> "63215031.100351")
+        if (str.includes('~')) {
+            str = str.split('~')[0];
+        }
+
+        // Normalize separators: convert . to - for consistency
+        str = str.replace(/\./g, '-');
+
         const patterns = [
-            /(\d+)$/,
-            /(\d+)-(\d+)/,
-            /(\d+)/
+            /(\d+)-(\d+)/,   // Match "prefix-number" format (e.g., "63215031-100351")
+            /(\d+)$/,        // Match trailing digits
+            /(\d+)/          // Match any digits
         ];
 
         for (const pattern of patterns) {
             const matches = str.match(pattern);
             if (matches) {
+                // For prefix-number format, return just the serial part (last number)
                 const num = matches[matches.length - 1] || matches[1];
                 return parseInt(num, 10);
             }
@@ -253,7 +278,8 @@ function App() {
         pd: getFieldData(['P/D', 'PD', 'DESCRIPTION', 'DESC']) || 'SCB CCA',
         pr: getFieldData(['P/R', 'PR', 'REVISION', 'REV']) || '02',
         sn: currentData.serialNumber || 'CDL2349-1195',
-        po: getFieldData(['PO', 'PO_NO', 'PURCHASE_ORDER']) || 'PO123456',
+        // Prioritize exact 'PO NO' match as requested
+        po: currentData['PO NO'] || getFieldData(['PO', 'PO_NO', 'PURCHASE_ORDER']) || 'PO123456',
         qty: '1'
     } : {
         pn: 'CZ5S1000B',
@@ -282,9 +308,15 @@ function App() {
                     </button>
                     <button
                         className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
-                        onClick={() => setActiveTab('settings')}
+                        onClick={() => {
+                            setActiveTab('settings');
+                            if (!settingsUnlocked) {
+                                setPasswordInput('');
+                                setPasswordError('');
+                            }
+                        }}
                     >
-                        <span>⚙️</span> Settings
+                        <span>⚙️</span> Settings {settingsUnlocked ? '🔓' : '🔒'}
                     </button>
                 </nav>
 
@@ -369,55 +401,109 @@ function App() {
                             <p className="page-subtitle">Configure print defaults and layouts</p>
                         </header>
 
-                        <div className="dashboard-grid settings-layout">
-                            {/* Left: Settings Controls */}
-                            <div className="settings-panel">
-                                <LabelSettings
-                                    settings={settings}
-                                    onSettingChange={updateSetting}
-                                    onReset={() => setSettings(DEFAULT_SETTINGS)}
-                                    onLogoChange={setLogoUrl}
-                                />
-                                <div className="saas-card" style={{ marginTop: '24px' }}>
-                                    <h3>Preferences</h3>
-                                    <label className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
-                                        <input
-                                            type="checkbox"
-                                            checked={autoPrint}
-                                            onChange={(e) => setAutoPrint(e.target.checked)}
-                                            style={{ width: 'auto', margin: 0 }}
+                        {!settingsUnlocked ? (
+                            // Password prompt
+                            <div className="saas-card" style={{ maxWidth: '400px', margin: '40px auto', textAlign: 'center' }}>
+                                <div style={{ fontSize: '48px', marginBottom: '16px' }}>🔒</div>
+                                <h3>Settings Locked</h3>
+                                <p style={{ color: 'var(--text-grey)', marginBottom: '24px' }}>
+                                    Enter password to access settings
+                                </p>
+                                <form onSubmit={(e) => {
+                                    e.preventDefault();
+                                    if (passwordInput === SETTINGS_PASSWORD) {
+                                        setSettingsUnlocked(true);
+                                        setPasswordError('');
+                                    } else {
+                                        setPasswordError('Incorrect password');
+                                    }
+                                }}>
+                                    <input
+                                        type="password"
+                                        value={passwordInput}
+                                        onChange={(e) => setPasswordInput(e.target.value)}
+                                        placeholder="Enter password"
+                                        style={{
+                                            width: '100%',
+                                            marginBottom: '12px',
+                                            textAlign: 'center',
+                                            fontSize: '16px'
+                                        }}
+                                        autoFocus
+                                    />
+                                    {passwordError && (
+                                        <div style={{ color: '#dc3545', marginBottom: '12px', fontSize: '14px' }}>
+                                            {passwordError}
+                                        </div>
+                                    )}
+                                    <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+                                        Unlock Settings
+                                    </button>
+                                </form>
+                            </div>
+                        ) : (
+                            // Unlocked settings
+                            <>
+                                <div style={{ marginBottom: '16px', textAlign: 'right' }}>
+                                    <button
+                                        className="btn btn-secondary"
+                                        onClick={() => setSettingsUnlocked(false)}
+                                        style={{ fontSize: '13px' }}
+                                    >
+                                        🔒 Lock Settings
+                                    </button>
+                                </div>
+                                <div className="dashboard-grid settings-layout">
+                                    {/* Left: Settings Controls */}
+                                    <div className="settings-panel">
+                                        <LabelSettings
+                                            settings={settings}
+                                            onSettingChange={updateSetting}
+                                            onReset={() => setSettings(DEFAULT_SETTINGS)}
+                                            onLogoChange={setLogoUrl}
                                         />
-                                        <div>
-                                            <div style={{ fontWeight: 500 }}>Auto-Print on Scan</div>
-                                            <div style={{ fontSize: '12px', color: 'var(--text-grey)' }}>
-                                                Automatically send to printer when a valid serial number is identified.
+                                        <div className="saas-card" style={{ marginTop: '24px' }}>
+                                            <h3>Preferences</h3>
+                                            <label className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={autoPrint}
+                                                    onChange={(e) => setAutoPrint(e.target.checked)}
+                                                    style={{ width: 'auto', margin: 0 }}
+                                                />
+                                                <div>
+                                                    <div style={{ fontWeight: 500 }}>Auto-Print on Scan</div>
+                                                    <div style={{ fontSize: '12px', color: 'var(--text-grey)' }}>
+                                                        Automatically send to printer when a valid serial number is identified.
+                                                    </div>
+                                                </div>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    {/* Right: Live Preview */}
+                                    <div className="preview-panel-sticky">
+                                        <div className="saas-card">
+                                            <h3>Live Preview</h3>
+                                            <div className="preview-canvas-wrapper">
+                                                <LabelPreview
+                                                    ref={canvasRef}
+                                                    settings={settings}
+                                                    data={labelData} // Use same sample data as dashboard for consistent preview
+                                                    logoUrl={logoUrl}
+                                                />
+                                            </div>
+                                            <div style={{ padding: '16px', background: '#f0f4f8', borderRadius: '8px', marginTop: '16px', fontSize: '13px', color: 'var(--text-grey)' }}>
+                                                <p style={{ margin: 0 }}>
+                                                    <strong>💡 Tip:</strong> Adjust sliders to see real-time updates.
+                                                    The preview uses sample data (PN: {labelData.pn}).
+                                                </p>
                                             </div>
                                         </div>
-                                    </label>
-                                </div>
-                            </div>
-
-                            {/* Right: Live Preview */}
-                            <div className="preview-panel-sticky">
-                                <div className="saas-card">
-                                    <h3>Live Preview</h3>
-                                    <div className="preview-canvas-wrapper">
-                                        <LabelPreview
-                                            ref={canvasRef}
-                                            settings={settings}
-                                            data={labelData} // Use same sample data as dashboard for consistent preview
-                                            logoUrl={logoUrl}
-                                        />
-                                    </div>
-                                    <div style={{ padding: '16px', background: '#f0f4f8', borderRadius: '8px', marginTop: '16px', fontSize: '13px', color: 'var(--text-grey)' }}>
-                                        <p style={{ margin: 0 }}>
-                                            <strong>💡 Tip:</strong> Adjust sliders to see real-time updates.
-                                            The preview uses sample data (PN: {labelData.pn}).
-                                        </p>
                                     </div>
                                 </div>
-                            </div>
-                        </div>
+                            </>
+                        )}
                     </>
                 )}
             </main>

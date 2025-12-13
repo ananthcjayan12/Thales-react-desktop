@@ -38,6 +38,28 @@ const LabelPreview = forwardRef(({ settings, data, logoUrl }, ref) => {
         }
     }, []);
 
+    // Word wrap helper function
+    const wrapText = (ctx, text, maxWidth) => {
+        const words = text.split(' ');
+        const lines = [];
+        let currentLine = '';
+
+        for (const word of words) {
+            const testLine = currentLine ? `${currentLine} ${word}` : word;
+            const testWidth = ctx.measureText(testLine).width;
+            if (testWidth > maxWidth && currentLine) {
+                lines.push(currentLine);
+                currentLine = word;
+            } else {
+                currentLine = testLine;
+            }
+        }
+        if (currentLine) {
+            lines.push(currentLine);
+        }
+        return lines;
+    };
+
     // Draw the label
     const drawLabel = useCallback(async () => {
         const canvas = ref.current;
@@ -50,10 +72,12 @@ const LabelPreview = forwardRef(({ settings, data, logoUrl }, ref) => {
         ctx.fillStyle = 'white';
         ctx.fillRect(0, 0, width, height);
 
-        // Draw border
-        ctx.strokeStyle = 'black';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(0, 0, width, height);
+        // Draw border only if setting is enabled
+        if (settings.showBorder) {
+            ctx.strokeStyle = 'black';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(0, 0, width, height);
+        }
 
         // Load and draw logo
         if (logoUrl) {
@@ -114,7 +138,7 @@ const LabelPreview = forwardRef(({ settings, data, logoUrl }, ref) => {
                 { label: 'P/N', value: data.pn, x: settings.pnX, y: settings.pnY },
                 { label: 'P/D', value: data.pd, x: settings.pdX, y: settings.pdY },
                 { label: 'S/N', value: data.sn, x: settings.snX, y: settings.snY, hasQRCode: true },
-                { label: 'QTY', value: data.qty, x: settings.poX, y: settings.poY + 15 }
+                { label: 'QTY', value: data.qty, x: settings.qtyX, y: settings.qtyY }
             ];
         }
 
@@ -142,10 +166,10 @@ const LabelPreview = forwardRef(({ settings, data, logoUrl }, ref) => {
                 ctx.font = `${settings.fontDataSize}px Arial`;
                 ctx.fillText(field.value, valueX, field.y + settings.barcodeHeight);
             } else if (field.hasQRCode) {
-                // Draw QR code on the right side
-                const qrSize = Math.min(80, settings.barcodeHeight * 2.5);
-                const qrX = width - qrSize - 20;
-                const qrY = 25;
+                // Draw QR code using settings
+                const qrSize = settings.qrSize || 70;
+                const qrX = settings.qrX || (width - qrSize - 20);
+                const qrY = settings.qrY || 60;
 
                 try {
                     const qrDataUrl = await generateQRCode(field.value, qrSize);
@@ -168,9 +192,22 @@ const LabelPreview = forwardRef(({ settings, data, logoUrl }, ref) => {
                 ctx.font = `${settings.fontDataSize}px Arial`;
                 ctx.fillText(field.value, valueX, field.y);
             } else {
-                // Draw text value
+                // Draw text value with word wrapping for P/D field
                 ctx.font = `${settings.fontDataSize}px Arial`;
-                ctx.fillText(field.value, valueX, field.y);
+
+                // Use configurable wrap width setting
+                const maxTextWidth = settings.wrapWidth || (width - valueX - 20);
+
+                if (field.label === 'P/D' && ctx.measureText(field.value).width > maxTextWidth) {
+                    // Word wrap long descriptions
+                    const lines = wrapText(ctx, field.value, maxTextWidth);
+                    const lineHeight = settings.fontDataSize + 2;
+                    lines.forEach((line, index) => {
+                        ctx.fillText(line, valueX, field.y + (index * lineHeight));
+                    });
+                } else {
+                    ctx.fillText(field.value, valueX, field.y);
+                }
             }
         }
     }, [settings, data, logoUrl, ref, generateBarcode, generateQRCode]);

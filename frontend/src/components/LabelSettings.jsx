@@ -136,11 +136,35 @@ function LabelSettings({ settings, onSettingChange, onReset, onLogoChange }) {
                         <input type="number" value={settings.snY} onChange={(e) => onSettingChange('snY', parseInt(e.target.value))} placeholder="Y" />
                     </div>
                     <div className="position-group">
-                        <label>PO/Qty</label>
+                        <label>PO</label>
                         <input type="number" value={settings.poX} onChange={(e) => onSettingChange('poX', parseInt(e.target.value))} placeholder="X" />
                         <input type="number" value={settings.poY} onChange={(e) => onSettingChange('poY', parseInt(e.target.value))} placeholder="Y" />
                     </div>
+                    <div className="position-group">
+                        <label>QTY</label>
+                        <input type="number" value={settings.qtyX} onChange={(e) => onSettingChange('qtyX', parseInt(e.target.value))} placeholder="X" />
+                        <input type="number" value={settings.qtyY} onChange={(e) => onSettingChange('qtyY', parseInt(e.target.value))} placeholder="Y" />
+                    </div>
                 </div>
+
+                <div className="separator" />
+
+                {/* QR Code Settings (Template 4) */}
+                <h4 className="settings-subhead">QR Code (Template 4)</h4>
+                <div className="settings-grid three-col">
+                    <SliderControl label="Size" setting="qrSize" min={40} max={120} />
+                    <div className="position-group">
+                        <label>Position</label>
+                        <input type="number" value={settings.qrX} onChange={(e) => onSettingChange('qrX', parseInt(e.target.value))} placeholder="X" />
+                        <input type="number" value={settings.qrY} onChange={(e) => onSettingChange('qrY', parseInt(e.target.value))} placeholder="Y" />
+                    </div>
+                </div>
+
+                <div className="separator" />
+
+                {/* Text Wrapping */}
+                <h4 className="settings-subhead">Text Options</h4>
+                <SliderControl label="Word Wrap Width" setting="wrapWidth" min={100} max={350} />
             </div>
 
             {/* Settings Actions */}
