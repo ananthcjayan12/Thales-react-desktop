@@ -279,7 +279,8 @@ function App() {
         pn: getFieldData(['P/N', 'PN', 'PART', 'CPN']) || 'CZ5S1000B',
         pd: getFieldData(['P/D', 'PD', 'DESCRIPTION', 'DESC']) || 'SCB CCA',
         pr: getFieldData(['P/R', 'PR', 'REVISION', 'REV']) || '02',
-        sn: currentData.serialNumber || 'CDL2349-1195',
+        // Clean serial number: remove everything after ~ for display
+        sn: (currentData.serialNumber || 'CDL2349-1195').split('~')[0],
         // Prioritize exact 'PO NO' match as requested
         po: currentData['PO NO'] || getFieldData(['PO', 'PO_NO', 'PURCHASE_ORDER']) || 'PO123456',
         qty: '1'
