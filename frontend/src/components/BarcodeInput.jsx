@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useEffect } from 'react';
 import Papa from 'papaparse';
 
 function BarcodeInput({
@@ -11,6 +11,29 @@ function BarcodeInput({
     compact = false
 }) {
     const fileInputRef = useRef(null);
+    const debounceTimerRef = useRef(null);
+
+    // Auto-submit after 1 second of no typing (for barcode scanners without Enter suffix)
+    useEffect(() => {
+        // Clear existing timer
+        if (debounceTimerRef.current) {
+            clearTimeout(debounceTimerRef.current);
+        }
+
+        // Only trigger if there's a valid serial number (at least 5 chars)
+        if (serialNumber && serialNumber.trim().length >= 5) {
+            debounceTimerRef.current = setTimeout(() => {
+                onLookup();
+            }, 1000); // 1 second delay
+        }
+
+        // Cleanup on unmount or value change
+        return () => {
+            if (debounceTimerRef.current) {
+                clearTimeout(debounceTimerRef.current);
+            }
+        };
+    }, [serialNumber, onLookup]);
 
     const handleFileChange = (e) => {
         const file = e.target.files[0];
@@ -34,6 +57,10 @@ function BarcodeInput({
 
     const handleKeyDown = (e) => {
         if (e.key === 'Enter') {
+            // Clear debounce timer since user pressed Enter manually
+            if (debounceTimerRef.current) {
+                clearTimeout(debounceTimerRef.current);
+            }
             onLookup();
         }
     };
