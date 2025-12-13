@@ -96,14 +96,16 @@ function App() {
 
     // Auto-print logic
     useEffect(() => {
-        if (pendingPrintRef.current && currentData && canvasRef.current) {
+        // Guard: Only print if pending flag is true and not already printing
+        if (pendingPrintRef.current && currentData && canvasRef.current && !isPrinting) {
             pendingPrintRef.current = false;
+            // Delay to ensure canvas is rendered
             const timer = setTimeout(() => {
                 handlePrintInternal();
-            }, 300);
+            }, 500);
             return () => clearTimeout(timer);
         }
-    }, [currentData]);
+    }, [currentData, isPrinting]);
 
     // Initial Status Check
     useEffect(() => {

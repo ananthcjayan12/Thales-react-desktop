@@ -68,7 +68,8 @@ const LabelPreview = forwardRef(({ settings, data, logoUrl }, ref) => {
         const ctx = canvas.getContext('2d');
         const { width, height, template } = settings;
 
-        // Clear canvas
+        // Fully clear canvas (reset and fill white)
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = 'white';
         ctx.fillRect(0, 0, width, height);
 
