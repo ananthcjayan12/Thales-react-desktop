@@ -48,9 +48,17 @@ function BarcodeInput({
                 } else {
                     alert('No data found in CSV file');
                 }
+                // Reset file input to allow re-uploading the same file
+                if (fileInputRef.current) {
+                    fileInputRef.current.value = '';
+                }
             },
             error: (err) => {
                 alert(`Error parsing CSV: ${err.message}`);
+                // Reset file input on error too
+                if (fileInputRef.current) {
+                    fileInputRef.current.value = '';
+                }
             }
         });
     };

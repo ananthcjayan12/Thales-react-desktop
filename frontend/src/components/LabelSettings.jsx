@@ -3,11 +3,52 @@ import { useRef } from 'react';
 function LabelSettings({ settings, onSettingChange, onReset, onLogoChange }) {
     const logoInputRef = useRef(null);
 
-    const handleLogoChange = (e) => {
+    // Resize image to reduce storage size
+    const resizeImage = (file, maxWidth = 200, maxHeight = 100) => {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width;
+                    let height = img.height;
+
+                    // Calculate new dimensions
+                    if (width > maxWidth) {
+                        height = (height * maxWidth) / width;
+                        width = maxWidth;
+                    }
+                    if (height > maxHeight) {
+                        width = (width * maxHeight) / height;
+                        height = maxHeight;
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    // Convert to PNG data URL
+                    resolve(canvas.toDataURL('image/png'));
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    };
+
+    const handleLogoChange = async (e) => {
         const file = e.target.files[0];
         if (file) {
-            const url = URL.createObjectURL(file);
-            onLogoChange(url);
+            try {
+                // Resize image for storage efficiency
+                const resizedDataUrl = await resizeImage(file);
+                onLogoChange(resizedDataUrl);
+            } catch (err) {
+                console.error('Error processing logo:', err);
+                alert('Failed to process logo image');
+            }
         }
     };
 
@@ -98,6 +139,15 @@ function LabelSettings({ settings, onSettingChange, onReset, onLogoChange }) {
                                 onClick={() => logoInputRef.current?.click()}
                             >
                                 Change Logo
+                            </button>
+                            <button
+                                className="btn btn-secondary"
+                                onClick={() => {
+                                    onLogoChange('/logo.png');
+                                    localStorage.removeItem('logoUrl');
+                                }}
+                            >
+                                Reset Logo
                             </button>
                             <input
                                 type="file"

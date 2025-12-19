@@ -63,9 +63,14 @@ function App() {
         return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
     });
     const [status, setStatus] = useState({ type: 'ready', message: 'Ready' });
-    const [logoUrl, setLogoUrl] = useState('/logo.png');
+    const [logoUrl, setLogoUrl] = useState(() => {
+        return localStorage.getItem('logoUrl') || '/logo.png';
+    });
     const [isPrinting, setIsPrinting] = useState(false);
-    const [autoPrint, setAutoPrint] = useState(true);
+    const [autoPrint, setAutoPrint] = useState(() => {
+        const saved = localStorage.getItem('autoPrint');
+        return saved !== null ? JSON.parse(saved) : true;
+    });
     const [settingsUnlocked, setSettingsUnlocked] = useState(false);
     const [passwordInput, setPasswordInput] = useState('');
     const [passwordError, setPasswordError] = useState('');
@@ -80,6 +85,27 @@ function App() {
     useEffect(() => {
         localStorage.setItem('labelSettings', JSON.stringify(settings));
     }, [settings]);
+
+    // Persist AutoPrint preference
+    useEffect(() => {
+        localStorage.setItem('autoPrint', JSON.stringify(autoPrint));
+    }, [autoPrint]);
+
+    // Persist Logo URL
+    useEffect(() => {
+        if (logoUrl && logoUrl !== '/logo.png') {
+            try {
+                localStorage.setItem('logoUrl', logoUrl);
+                console.log('Logo saved to localStorage');
+            } catch (e) {
+                console.error('Failed to save logo (may be too large):', e);
+            }
+        } else if (logoUrl === '/logo.png') {
+            // Clear saved logo when reset to default
+            localStorage.removeItem('logoUrl');
+            console.log('Logo reset to default');
+        }
+    }, [logoUrl]);
 
     // Persist CSV Data
     useEffect(() => {
@@ -313,10 +339,10 @@ function App() {
                         className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
                         onClick={() => {
                             setActiveTab('settings');
-                            if (!settingsUnlocked) {
-                                setPasswordInput('');
-                                setPasswordError('');
-                            }
+                            // Always require password when entering settings
+                            setSettingsUnlocked(false);
+                            setPasswordInput('');
+                            setPasswordError('');
                         }}
                     >
                         <span>⚙️</span> Settings {settingsUnlocked ? '🔓' : '🔒'}
